@@ -1,35 +1,24 @@
-using JetBrains.Annotations;
-using Unity.VisualScripting;
+
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UI;
-using static UnityEngine.GraphicsBuffer;
 
 public class TestButton : MonoBehaviour
 {
+    [Header("Canvas")]
     public Canvas kanvas1;
     public Canvas kanvas2;
 
-    public Button buttonutamakanvas1;
-    public Button buttonutamakanvas2;
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
+    [Header("Cursor")]
+    public UICursor uiCursor;
+
     void Start()
     {
         pindahcanvas1();
-
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-
     }
 
     public void buttonKlik(string teks)
     {
-        Debug.Log("Tomobol " + teks + " ditekan");
+        Debug.Log("Tombol " + teks + " ditekan");
     }
-
 
     public void buttonselect(string teks)
     {
@@ -40,15 +29,17 @@ public class TestButton : MonoBehaviour
     {
         kanvas2.enabled = false;
         kanvas1.enabled = true;
-        EventSystem.current.SetSelectedGameObject(null);
-        EventSystem.current.SetSelectedGameObject(buttonutamakanvas1.gameObject);
+
+        // Pilih tombol pertama di Canvas 1
+        uiCursor.SelectFirstButton(kanvas1.transform);
     }
 
     public void pindahcanvas2()
     {
         kanvas1.enabled = false;
         kanvas2.enabled = true;
-        EventSystem.current.SetSelectedGameObject(null);
-        EventSystem.current.SetSelectedGameObject(buttonutamakanvas2.gameObject);
+
+        // Pilih tombol pertama di Canvas 2
+        uiCursor.SelectFirstButton(kanvas2.transform);
     }
 }
