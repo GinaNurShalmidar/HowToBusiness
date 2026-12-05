@@ -32,7 +32,7 @@ public class FlockBird : MonoBehaviour
 
     void Update()
     {
-        // 1. aturan flock dihitung tiap ~0.15 detik
+        
         timerFlock -= Time.deltaTime;
         if (timerFlock <= 0f)
         {
@@ -40,22 +40,22 @@ public class FlockBird : MonoBehaviour
             timerFlock = 0.15f + Random.value * 0.1f;
         }
 
-        // 2. goal dihitung SETIAP frame
+       
         Vector3 keGoal = (mymanager.goalpos - transform.position).normalized;
         Vector3 desired = flockDir + keGoal * mymanager.goalWeight;
 
-        // 3. jangan terlalu rendah
+        
         if (transform.position.y < mymanager.minHeight)
             desired += Vector3.up * 3f;
 
-        // 4. hindari rintangan (hanya kalau mask diisi)
+        
         if (obstacleMask.value != 0 &&
             Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, obstacleDistance, obstacleMask))
         {
             desired += hit.normal * 4f;
         }
 
-        // 5. belok & maju
+        
         if (desired.sqrMagnitude > 0.0001f)
         {
             transform.rotation = Quaternion.Slerp(
