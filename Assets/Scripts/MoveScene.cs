@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 public class MoveScene : MonoBehaviour
 {
-
+    public GameObject PanelBackground;
     public GameObject panelJualBeli;
     public GameObject panelJualMotor;
     public GameObject panelBelomBisa;
@@ -17,6 +17,7 @@ public class MoveScene : MonoBehaviour
     public GameObject panelLoadingLapak;
     public GameObject panelBeliLapak;
     public Button buttonTabungan;
+    public GameObject paneldalamAgen;
 
     public AudioClip sfxKlik;
     [Range(0f, 1f)] public float volumeSfx = 1f;
@@ -90,6 +91,8 @@ public class MoveScene : MonoBehaviour
         PlayKlik();
         panelJualBeli.SetActive(false);
     }
+
+    
 
     public void JualMotorPanel()
     {
@@ -182,4 +185,29 @@ public class MoveScene : MonoBehaviour
         panelBeliLapak.SetActive(true);
     }
 
+    public void panelBackground()
+    {
+        PlayKlik();
+        PanelBackground.SetActive(true);
+    }
+
+    public void tutuppanelBackground()
+    {
+        PlayKlik();
+        PanelBackground.SetActive(false);
+    }
+
+    public void openDalamAgen()
+    {
+        PlayKlik();
+        paneldalamAgen.SetActive(true);
+
+    }
+
+    public void closeDalamAgen()
+    {
+        PlayKlik();
+        paneldalamAgen.SetActive(false);
+
+    }
 }

@@ -1,17 +1,33 @@
-
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using System.Collections;
 
+// Kursor UI yang hanya bekerja di dalam "panel aktif" (panel terbuka paling atas).
+// Panel didaftarkan lewat komponen UIPanelScope (otomatis) atau SelectFirstButton(panel).
+[DefaultExecutionOrder(-100)]
 public class UICursor : MonoBehaviour
 {
+    static UICursor instance;
+    public static UICursor Instance
+    {
+        get
+        {
+            if (instance == null) instance = FindObjectOfType<UICursor>();
+            return instance;
+        }
+    }
+
     [Header("Cursor Settings")]
     public RectTransform cursor;
     public Image cursorImage;
     public Vector2 padding = new Vector2(10f, 10f);
     public float moveSpeed = 25f;
     public Color warnaKursor = new Color(1f, 0.8f, 0f, 1f);
+
+    [Header("Panel")]
+    [Tooltip("Panel dengan CanvasGroup alpha 0 dianggap tertutup. Matikan kalau panel fade-in dari alpha 0.")]
+    public bool alphaNolDianggapTertutup = true;
 
     private GameObject lastSelected;
     private Vector3 smoothPos;
@@ -20,8 +36,22 @@ public class UICursor : MonoBehaviour
 
     private readonly Vector3[] corners = new Vector3[4];
 
+    // Panel yang terbuka. Elemen paling akhir = panel teratas (yang aktif).
+    private readonly List<Transform> panelStack = new List<Transform>();
+    private readonly Dictionary<Transform, GameObject> lastInPanel = new Dictionary<Transform, GameObject>();
+    private readonly Dictionary<Transform, GameObject> preferredFirst = new Dictionary<Transform, GameObject>();
+    private Transform currentPanel;
+    private Transform pendingSelectFirst;
+
+    // Buffer supaya tidak membuat array baru tiap frame
+    private readonly List<Canvas> canvasBuf = new List<Canvas>();
+    private readonly List<CanvasGroup> groupBuf = new List<CanvasGroup>();
+    private readonly List<Selectable> selBuf = new List<Selectable>();
+
     void Awake()
     {
+        instance = this;
+
         if (cursorImage != null)
         {
             cursorImage.raycastTarget = false;
@@ -35,20 +65,19 @@ public class UICursor : MonoBehaviour
         if (es == null || cursor == null)
             return;
 
+        UpdateCurrentPanel(es);
+
         GameObject sel = es.currentSelectedGameObject;
 
-        if (!IsValid(sel))
+        // Pilihan tidak valid, atau keluar dari panel aktif -> kembalikan ke panel aktif
+        if (!IsValid(sel) || !InPanel(sel))
         {
             sel = null;
 
-            if (IsValid(lastSelected))
-            {
+            if (IsValid(lastSelected) && InPanel(lastSelected))
                 sel = lastSelected;
-            }
             else
-            {
-                sel = FindFirstSelectable();
-            }
+                sel = FindFirstSelectable(currentPanel);
 
             if (sel != null)
             {
@@ -70,6 +99,7 @@ public class UICursor : MonoBehaviour
             return;
 
         lastSelected = sel;
+        if (currentPanel != null) lastInPanel[currentPanel] = sel;
 
         cursor.gameObject.SetActive(true);
 
@@ -116,6 +146,89 @@ public class UICursor : MonoBehaviour
         cursor.sizeDelta = smoothSize;
     }
 
+    // ---------- Panel aktif ----------
+
+    private void UpdateCurrentPanel(EventSystem es)
+    {
+        // Buang panel teratas yang sudah tertutup (SetActive false / canvas disabled / alpha 0)
+        while (panelStack.Count > 0 && !IsPanelOpen(panelStack[panelStack.Count - 1]))
+            panelStack.RemoveAt(panelStack.Count - 1);
+
+        Transform top = panelStack.Count > 0 ? panelStack[panelStack.Count - 1] : null;
+        bool changed = top != currentPanel;
+        currentPanel = top;
+
+        // Panel baru dibuka: pilih tombol pertamanya (diulang tiap frame sampai tombol siap)
+        if (pendingSelectFirst != null)
+        {
+            if (pendingSelectFirst != currentPanel)
+            {
+                pendingSelectFirst = null;
+            }
+            else
+            {
+                GameObject first = FindFirstSelectable(currentPanel);
+                if (first != null)
+                {
+                    Select(es, first);
+                    pendingSelectFirst = null;
+                    return;
+                }
+            }
+        }
+
+        // Panel teratas berganti (misalnya panel di atas ditutup): kembali ke tombol terakhir di panel ini
+        if (changed)
+        {
+            hasPos = false;
+
+            GameObject restore;
+            if (currentPanel != null &&
+                lastInPanel.TryGetValue(currentPanel, out GameObject saved) &&
+                IsValid(saved) && InPanel(saved))
+            {
+                restore = saved;
+            }
+            else
+            {
+                restore = FindFirstSelectable(currentPanel);
+            }
+
+            if (restore != null) Select(es, restore);
+        }
+    }
+
+    private bool IsPanelOpen(Transform t)
+    {
+        if (t == null || !t.gameObject.activeInHierarchy)
+            return false;
+
+        t.GetComponentsInParent(false, canvasBuf);
+        foreach (Canvas c in canvasBuf)
+        {
+            if (!c.enabled) return false;
+        }
+
+        if (alphaNolDianggapTertutup)
+        {
+            t.GetComponentsInParent(false, groupBuf);
+            foreach (CanvasGroup g in groupBuf)
+            {
+                if (g.alpha <= 0f) return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool InPanel(GameObject go)
+    {
+        if (currentPanel == null) return true;   // tidak ada panel terdaftar = tanpa batasan
+        return go != null && go.transform.IsChildOf(currentPanel);
+    }
+
+    // ---------- Validasi & pencarian tombol ----------
+
     private bool IsValid(GameObject go)
     {
         if (go == null || !go.activeInHierarchy)
@@ -126,13 +239,15 @@ public class UICursor : MonoBehaviour
         if (s == null || !s.enabled || !s.IsInteractable())
             return false;
 
-        foreach (Canvas c in go.GetComponentsInParent<Canvas>())
+        go.GetComponentsInParent(false, canvasBuf);
+        foreach (Canvas c in canvasBuf)
         {
             if (!c.enabled)
                 return false;
         }
 
-        foreach (CanvasGroup g in go.GetComponentsInParent<CanvasGroup>())
+        go.GetComponentsInParent(false, groupBuf);
+        foreach (CanvasGroup g in groupBuf)
         {
             if (g.alpha <= 0f || !g.interactable)
                 return false;
@@ -141,78 +256,95 @@ public class UICursor : MonoBehaviour
         return true;
     }
 
-    private GameObject FindFirstSelectable()
+    private bool Usable(Selectable s)
     {
-        foreach (Selectable s in Selectable.allSelectablesArray)
+        return s != null &&
+               s.navigation.mode != Navigation.Mode.None &&
+               IsValid(s.gameObject);
+    }
+
+    private GameObject FindFirstSelectable(Transform panel)
+    {
+        // Tidak ada panel terdaftar: perilaku lama (cari di seluruh scene)
+        if (panel == null)
         {
-            if (s != null &&
-                s.navigation.mode != Navigation.Mode.None &&
-                IsValid(s.gameObject))
+            foreach (Selectable s in Selectable.allSelectablesArray)
             {
-                return s.gameObject;
+                if (Usable(s)) return s.gameObject;
             }
+            return null;
+        }
+
+        // Tombol favorit yang diatur di UIPanelScope
+        if (preferredFirst.TryGetValue(panel, out GameObject pref) &&
+            pref != null && pref.transform.IsChildOf(panel) && IsValid(pref))
+        {
+            return pref;
+        }
+
+        // Urutan Hierarchy, hanya di dalam panel ini
+        panel.GetComponentsInChildren(true, selBuf);
+        foreach (Selectable s in selBuf)
+        {
+            if (Usable(s)) return s.gameObject;
         }
 
         return null;
     }
 
-    // Otomatis memilih tombol pertama dalam panel
-    public void SelectFirstButton(Transform panel)
+    private void Select(EventSystem es, GameObject go)
+    {
+        es.SetSelectedGameObject(null);
+        es.SetSelectedGameObject(go);
+
+        lastSelected = go;
+        hasPos = false;
+    }
+
+    // ---------- API publik ----------
+
+    // Daftarkan panel sebagai panel aktif dan pilih tombol pertamanya.
+    public void OpenPanel(Transform panel, GameObject firstSelected)
     {
         if (panel == null)
             return;
 
-        StopAllCoroutines();
-        StartCoroutine(SelectFirstButtonCoroutine(panel));
+        panelStack.Remove(panel);
+        panelStack.Add(panel);
+
+        lastInPanel.Remove(panel);
+        if (firstSelected != null) preferredFirst[panel] = firstSelected;
+
+        pendingSelectFirst = panel;
     }
 
-    private IEnumerator SelectFirstButtonCoroutine(Transform panel)
+    // Opsional: panel yang ditutup otomatis terdeteksi, jadi pemanggilan ini tidak wajib.
+    public void ClosePanel(Transform panel)
     {
-        // Menunggu panel selesai diaktifkan
-        yield return null;
-        yield return new WaitForEndOfFrame();
+        panelStack.Remove(panel);
+        if (pendingSelectFirst == panel) pendingSelectFirst = null;
+    }
 
-        EventSystem es = EventSystem.current;
-
-        if (es == null || panel == null || !panel.gameObject.activeInHierarchy)
-            yield break;
-
-        Selectable[] buttons =
-            panel.GetComponentsInChildren<Selectable>(true);
-
-        GameObject firstButton = null;
-
-        // Mencari tombol aktif pertama berdasarkan urutan Hierarchy
-        foreach (Selectable s in buttons)
-        {
-            if (s != null &&
-                s.navigation.mode != Navigation.Mode.None &&
-                IsValid(s.gameObject))
-            {
-                firstButton = s.gameObject;
-                break;
-            }
-        }
-
-        if (firstButton != null)
-        {
-            es.SetSelectedGameObject(null);
-            es.SetSelectedGameObject(firstButton);
-
-            lastSelected = firstButton;
-            hasPos = false;
-        }
+    // Kompatibel dengan kode lama (TestButton)
+    public void SelectFirstButton(Transform panel)
+    {
+        OpenPanel(panel, null);
     }
 
     public void SelectButton(GameObject button)
     {
-        if (!IsValid(button) || EventSystem.current == null)
+        EventSystem es = EventSystem.current;
+
+        if (es == null || !IsValid(button))
             return;
 
-        EventSystem.current.SetSelectedGameObject(null);
-        EventSystem.current.SetSelectedGameObject(button);
+        if (!InPanel(button))
+        {
+            Debug.LogWarning("[UICursor] " + button.name + " bukan bagian dari panel aktif (" +
+                             currentPanel.name + "), pilihan diabaikan.", button);
+            return;
+        }
 
-        lastSelected = button;
-        hasPos = false;
+        Select(es, button);
     }
 }
