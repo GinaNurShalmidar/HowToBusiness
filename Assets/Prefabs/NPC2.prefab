@@ -176,6 +176,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: NPC2
       objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 757868aff56a3b944b31489d8e08dd9f, type: 3}
+      propertyPath: m_TagString
+      value: NPC
+      objectReference: {fileID: 0}
     - target: {fileID: 3524067964684240644, guid: 757868aff56a3b944b31489d8e08dd9f, type: 3}
       propertyPath: m_Materials.Array.data[1]
       value: 
@@ -214,6 +218,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 757868aff56a3b944b31489d8e08dd9f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2181449855061933069}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 757868aff56a3b944b31489d8e08dd9f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -1815564549116284516}
   m_SourcePrefab: {fileID: 100100000, guid: 757868aff56a3b944b31489d8e08dd9f, type: 3}
 --- !u!95 &367090896042792172 stripped
 Animator:
@@ -330,3 +337,30 @@ MonoBehaviour:
   animator: {fileID: 367090896042792172}
   smoothTime: 0.1
   referenceSpeed: 1.5
+--- !u!54 &-1815564549116284516
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6391688972575478828}
+  serializedVersion: 4
+  m_Mass: 1
+  m_Drag: 0
+  m_AngularDrag: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 1
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0

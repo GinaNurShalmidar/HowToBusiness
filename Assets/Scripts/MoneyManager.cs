@@ -2,9 +2,10 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
+
 public class MoneyManager : MonoBehaviour
 {
-   public static MoneyManager Instance { get; private set; }
+    public static MoneyManager Instance { get; private set; }
 
     public int StartingMoney = 50;
     public int currentMoney;
@@ -14,8 +15,10 @@ public class MoneyManager : MonoBehaviour
     public AudioClip sfxDapatUang;
     [Range(0f, 1f)] public float volumeSfx = 1f;
 
-    private AudioSource audioSource;
+    [Header("Kehilangan Uang (opsional)")]
+    public AudioClip sfxKehilanganUang;
 
+    private AudioSource audioSource;
 
     private void Awake()
     {
@@ -26,10 +29,11 @@ public class MoneyManager : MonoBehaviour
         else
         {
             Destroy(gameObject);
+            return;
         }
 
         audioSource = GetComponent<AudioSource>();
-        audioSource.playOnAwake = false;
+        if (audioSource != null) audioSource.playOnAwake = false;
     }
 
     private void Start()
@@ -44,7 +48,7 @@ public class MoneyManager : MonoBehaviour
         {
             currentMoney -= amount;
             Debug.Log($"[MoneyManager] -${amount} digunakan! Sisa uang: ${currentMoney}");
-            
+
             UpdateMoneyUI();
             return true;
         }
@@ -53,22 +57,35 @@ public class MoneyManager : MonoBehaviour
         return false;
     }
 
-    public void AddMoney(int amount) 
-    
-    { 
-    currentMoney += amount;
+    public void AddMoney(int amount)
+    {
+        currentMoney += amount;
         Debug.Log($"[MoneyManager] +${amount} didapatkan! Total uang: ${currentMoney}");
         UpdateMoneyUI();
         PutarSfx(sfxDapatUang);
+    }
+
+    // Dipotong paksa (mis. dirampok preman). Tidak pernah membuat uang negatif.
+    // Mengembalikan jumlah uang yang benar-benar hilang.
+    public int LoseMoney(int amount)
+    {
+        amount = Mathf.Clamp(amount, 0, currentMoney);
+        if (amount == 0) return 0;
+
+        currentMoney -= amount;
+        Debug.Log($"[MoneyManager] -${amount} dirampok! Sisa uang: ${currentMoney}");
+        UpdateMoneyUI();
+        PutarSfx(sfxKehilanganUang);
+        return amount;
     }
 
     private void PutarSfx(AudioClip clip)
     {
         if (clip == null || audioSource == null) return;
 
-        
         audioSource.PlayOneShot(clip, volumeSfx);
     }
+
     public void UpdateMoneyUI()
     {
         if (moneyText != null && moneyText.Length > 0)
@@ -85,9 +102,5 @@ public class MoneyManager : MonoBehaviour
         {
             Debug.LogWarning("[MoneyManager] Slot 'Money Text' masih kosong");
         }
-
     }
-
-    
-    
 }

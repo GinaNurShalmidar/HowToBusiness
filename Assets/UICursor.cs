@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // Kursor UI yang hanya bekerja di dalam "panel aktif" (panel terbuka paling atas).
-// Panel didaftarkan lewat komponen UIPanelScope (otomatis) atau SelectFirstButton(panel).
+// Panel didaftarkan lewat komponen UIPanelScope (otomatis) atau OpenPanel / SelectFirstButton(panel).
 [DefaultExecutionOrder(-100)]
 public class UICursor : MonoBehaviour
 {
@@ -13,7 +13,12 @@ public class UICursor : MonoBehaviour
     {
         get
         {
-            if (instance == null) instance = FindObjectOfType<UICursor>();
+            if (instance == null)
+            {
+                // Unity 2022: overload includeInactive tersedia (sejak 2020.1),
+                // supaya Instance tetap ketemu walau objek kursor sedang nonaktif.
+                instance = FindObjectOfType<UICursor>(true);
+            }
             return instance;
         }
     }
@@ -21,6 +26,8 @@ public class UICursor : MonoBehaviour
     [Header("Cursor Settings")]
     public RectTransform cursor;
     public Image cursorImage;
+    [Tooltip("Opsional. Kalau diisi, kursor disembunyikan lewat alpha, bukan dengan mematikan objek/Image.")]
+    public CanvasGroup cursorGroup;
     public Vector2 padding = new Vector2(10f, 10f);
     public float moveSpeed = 25f;
     public Color warnaKursor = new Color(1f, 0.8f, 0f, 1f);
@@ -28,6 +35,16 @@ public class UICursor : MonoBehaviour
     [Header("Panel")]
     [Tooltip("Panel dengan CanvasGroup alpha 0 dianggap tertutup. Matikan kalau panel fade-in dari alpha 0.")]
     public bool alphaNolDianggapTertutup = true;
+    [Tooltip("Lama (detik) menunggu tombol pertama siap setelah panel dibuka, misalnya saat fade-in.")]
+    public float batasWaktuMenunggu = 2f;
+
+    [Header("Validasi Tombol")]
+    [Tooltip("Kalau dicentang, tombol dengan Navigation = None tetap boleh dipilih. Untuk kursor kustom biasanya ini yang diinginkan.")]
+    public bool abaikanNavigationNone = true;
+
+    [Header("Debug")]
+    [Tooltip("Tampilkan penjelasan di Console kalau tombol tidak terpilih atau kursor ditarik balik.")]
+    public bool debugLog = false;
 
     private GameObject lastSelected;
     private Vector3 smoothPos;
@@ -42,6 +59,8 @@ public class UICursor : MonoBehaviour
     private readonly Dictionary<Transform, GameObject> preferredFirst = new Dictionary<Transform, GameObject>();
     private Transform currentPanel;
     private Transform pendingSelectFirst;
+    private float pendingDeadline;
+    private float nextDebug;
 
     // Buffer supaya tidak membuat array baru tiap frame
     private readonly List<Canvas> canvasBuf = new List<Canvas>();
@@ -52,9 +71,23 @@ public class UICursor : MonoBehaviour
     {
         instance = this;
 
+        if (cursor == null) cursor = transform as RectTransform;
+        if (cursorImage == null && cursor != null) cursorImage = cursor.GetComponent<Image>();
+
         if (cursorImage != null)
-        {
             cursorImage.raycastTarget = false;
+
+        // Peringatan dini: kursor yang jadi anak panel akan ikut mati saat panel ditutup.
+        if (cursor != null && cursor.GetComponentInParent<UIPanelScope>(true) != null)
+        {
+            Debug.LogWarning("[UICursor] Objek kursor berada di dalam panel (UIPanelScope). " +
+                             "Saat panel ditutup kursornya ikut nonaktif. Pindahkan ke Canvas terpisah yang selalu aktif.", this);
+        }
+
+        if (cursorImage == null && cursorGroup == null && cursor != null && cursor.gameObject == gameObject)
+        {
+            Debug.LogWarning("[UICursor] Tidak ada cursorImage / cursorGroup, dan kursor = objek script ini. " +
+                             "Isi cursorImage atau cursorGroup di Inspector supaya kursor bisa disembunyikan dengan aman.", this);
         }
     }
 
@@ -72,6 +105,12 @@ public class UICursor : MonoBehaviour
         // Pilihan tidak valid, atau keluar dari panel aktif -> kembalikan ke panel aktif
         if (!IsValid(sel) || !InPanel(sel))
         {
+            if (debugLog && sel != null)
+            {
+                Debug.Log("[UICursor] Ditarik balik. panel=" + (currentPanel ? currentPanel.name : "null") +
+                          " dipilih=" + sel.name + " valid=" + IsValid(sel) + " diPanel=" + InPanel(sel), this);
+            }
+
             sel = null;
 
             if (IsValid(lastSelected) && InPanel(lastSelected))
@@ -88,7 +127,14 @@ public class UICursor : MonoBehaviour
 
         if (sel == null)
         {
-            cursor.gameObject.SetActive(false);
+            if (debugLog && Time.unscaledTime >= nextDebug)
+            {
+                nextDebug = Time.unscaledTime + 1f;
+                Debug.Log(Snapshot(), this);
+            }
+
+            // PENTING: jangan SetActive(false) pada objek kursor kalau script ini menempel di sana.
+            TampilkanKursor(false);
             hasPos = false;
             return;
         }
@@ -96,12 +142,15 @@ public class UICursor : MonoBehaviour
         RectTransform target = sel.GetComponent<RectTransform>();
 
         if (target == null)
+        {
+            TampilkanKursor(false);
             return;
+        }
 
         lastSelected = sel;
         if (currentPanel != null) lastInPanel[currentPanel] = sel;
 
-        cursor.gameObject.SetActive(true);
+        TampilkanKursor(true);
 
         if (cursorImage != null)
             cursorImage.color = warnaKursor;
@@ -135,9 +184,7 @@ public class UICursor : MonoBehaviour
             hasPos = true;
         }
 
-        float t = 1f - Mathf.Exp(
-            -moveSpeed * Time.unscaledDeltaTime
-        );
+        float t = 1f - Mathf.Exp(-moveSpeed * Time.unscaledDeltaTime);
 
         smoothPos = Vector3.Lerp(smoothPos, goalPos, t);
         smoothSize = Vector2.Lerp(smoothSize, goalSize, t);
@@ -146,13 +193,48 @@ public class UICursor : MonoBehaviour
         cursor.sizeDelta = smoothSize;
     }
 
+    // Sembunyikan kursor tanpa mematikan objek yang menjalankan script ini.
+    private void TampilkanKursor(bool tampil)
+    {
+        if (cursorGroup != null)
+        {
+            cursorGroup.alpha = tampil ? 1f : 0f;
+            cursorGroup.blocksRaycasts = false;
+            cursorGroup.interactable = false;
+            return;
+        }
+
+        if (cursorImage != null)
+        {
+            cursorImage.enabled = tampil;
+            return;
+        }
+
+        // Fallback terakhir: hanya aman kalau kursor objek lain, bukan objek script ini.
+        if (cursor != null && cursor.gameObject != gameObject)
+            cursor.gameObject.SetActive(tampil);
+    }
+
     // ---------- Panel aktif ----------
 
     private void UpdateCurrentPanel(EventSystem es)
     {
-        // Buang panel teratas yang sudah tertutup (SetActive false / canvas disabled / alpha 0)
-        while (panelStack.Count > 0 && !IsPanelOpen(panelStack[panelStack.Count - 1]))
+        // Buang panel teratas yang sudah tertutup (SetActive false / canvas disabled / alpha 0).
+        // Panel yang baru dibuka dan masih menunggu tombolnya siap (mis. fade-in dari alpha 0) tidak dibuang.
+        while (panelStack.Count > 0)
+        {
+            Transform atas = panelStack[panelStack.Count - 1];
+            bool menunggu = atas == pendingSelectFirst && Time.unscaledTime < pendingDeadline;
+
+            if (IsPanelOpen(atas, menunggu)) break;
+
+            if (debugLog && atas == pendingSelectFirst)
+                Debug.LogWarning("[UICursor] Panel '" + (atas ? atas.name : "null") +
+                                 "' dianggap tertutup sebelum tombol pertamanya terpilih " +
+                                 "(objek nonaktif, Canvas disabled, atau CanvasGroup alpha 0).", this);
+
             panelStack.RemoveAt(panelStack.Count - 1);
+        }
 
         Transform top = panelStack.Count > 0 ? panelStack[panelStack.Count - 1] : null;
         bool changed = top != currentPanel;
@@ -173,6 +255,12 @@ public class UICursor : MonoBehaviour
                     Select(es, first);
                     pendingSelectFirst = null;
                     return;
+                }
+
+                if (Time.unscaledTime >= pendingDeadline)
+                {
+                    if (debugLog) Diagnosa(currentPanel);
+                    pendingSelectFirst = null;
                 }
             }
         }
@@ -198,7 +286,7 @@ public class UICursor : MonoBehaviour
         }
     }
 
-    private bool IsPanelOpen(Transform t)
+    private bool IsPanelOpen(Transform t, bool abaikanAlpha)
     {
         if (t == null || !t.gameObject.activeInHierarchy)
             return false;
@@ -209,7 +297,7 @@ public class UICursor : MonoBehaviour
             if (!c.enabled) return false;
         }
 
-        if (alphaNolDianggapTertutup)
+        if (alphaNolDianggapTertutup && !abaikanAlpha)
         {
             t.GetComponentsInParent(false, groupBuf);
             foreach (CanvasGroup g in groupBuf)
@@ -258,9 +346,13 @@ public class UICursor : MonoBehaviour
 
     private bool Usable(Selectable s)
     {
-        return s != null &&
-               s.navigation.mode != Navigation.Mode.None &&
-               IsValid(s.gameObject);
+        if (s == null || !IsValid(s.gameObject))
+            return false;
+
+        if (!abaikanNavigationNone && s.navigation.mode == Navigation.Mode.None)
+            return false;
+
+        return true;
     }
 
     private GameObject FindFirstSelectable(Transform panel)
@@ -275,7 +367,7 @@ public class UICursor : MonoBehaviour
             return null;
         }
 
-        // Tombol favorit yang diatur di UIPanelScope
+        // Tombol favorit yang diatur di UIPanelScope / OpenPanel
         if (preferredFirst.TryGetValue(panel, out GameObject pref) &&
             pref != null && pref.transform.IsChildOf(panel) && IsValid(pref))
         {
@@ -301,6 +393,99 @@ public class UICursor : MonoBehaviour
         hasPos = false;
     }
 
+    // ---------- Diagnosis (hanya saat debugLog aktif) ----------
+
+    private void Diagnosa(Transform panel)
+    {
+        if (panel == null) return;
+
+        panel.GetComponentsInChildren(true, selBuf);
+
+        if (selBuf.Count == 0)
+        {
+            Debug.LogWarning("[UICursor] Panel '" + panel.name + "' tidak punya Button/Selectable sama sekali " +
+                             "di dalamnya. Pastikan tombol-tombolnya adalah ANAK dari panel ini.", panel);
+            return;
+        }
+
+        foreach (Selectable s in selBuf)
+        {
+            Debug.LogWarning("[UICursor] Di panel '" + panel.name + "', tombol '" + s.name +
+                             "' tidak bisa dipilih: " + Alasan(s), s);
+        }
+    }
+
+    private string Alasan(Selectable s)
+    {
+        if (!s.gameObject.activeInHierarchy) return "objek nonaktif";
+        if (!s.enabled) return "komponen disabled";
+        if (!s.IsInteractable()) return "Interactable mati";
+        if (!abaikanNavigationNone && s.navigation.mode == Navigation.Mode.None) return "Navigation = None";
+
+        s.GetComponentsInParent(false, canvasBuf);
+        foreach (Canvas c in canvasBuf)
+        {
+            if (!c.enabled) return "Canvas '" + c.name + "' disabled";
+        }
+
+        s.GetComponentsInParent(false, groupBuf);
+        foreach (CanvasGroup g in groupBuf)
+        {
+            if (g.alpha <= 0f) return "CanvasGroup '" + g.name + "' alpha 0";
+            if (!g.interactable) return "CanvasGroup '" + g.name + "' Interactable mati";
+        }
+
+        return "valid (seharusnya bisa dipilih)";
+    }
+
+    private string Snapshot()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("[UICursor] Tidak ada tombol terpilih. ");
+        sb.Append("panelAktif=").Append(currentPanel ? currentPanel.name : "null");
+
+        sb.Append(" | stack=[");
+        for (int i = 0; i < panelStack.Count; i++)
+        {
+            if (i > 0) sb.Append(", ");
+            sb.Append(panelStack[i] ? panelStack[i].name : "null");
+        }
+        sb.Append("]");
+
+        sb.Append(" | menunggu=").Append(pendingSelectFirst ? pendingSelectFirst.name : "tidak");
+
+        if (currentPanel != null)
+        {
+            currentPanel.GetComponentsInChildren(true, selBuf);
+            int bisa = 0;
+            foreach (Selectable s in selBuf) if (Usable(s)) bisa++;
+            sb.Append(" | tombolDiPanelAktif=").Append(selBuf.Count).Append(" bisaDipilih=").Append(bisa);
+        }
+
+        int semua = 0;
+        foreach (Selectable s in Selectable.allSelectablesArray) if (Usable(s)) semua++;
+        sb.Append(" | bisaDipilihDiSeluruhScene=").Append(semua);
+
+        // TAMBAHAN: alasan tombol yang sedang terpilih ditolak
+        EventSystem es = EventSystem.current;
+        GameObject sel = es != null ? es.currentSelectedGameObject : null;
+        if (sel != null)
+        {
+            Selectable s = sel.GetComponent<Selectable>();
+            sb.Append(" | dipilih=").Append(sel.name)
+              .Append(" alasan=").Append(s != null ? Alasan(s) : "tidak ada komponen Selectable");
+        }
+
+        return sb.ToString();
+    }
+
+    // Klik kanan judul komponen UICursor saat Play -> Dump State
+    [ContextMenu("Dump State")]
+    private void DumpState()
+    {
+        Debug.Log(Snapshot(), this);
+    }
+
     // ---------- API publik ----------
 
     // Daftarkan panel sebagai panel aktif dan pilih tombol pertamanya.
@@ -316,6 +501,7 @@ public class UICursor : MonoBehaviour
         if (firstSelected != null) preferredFirst[panel] = firstSelected;
 
         pendingSelectFirst = panel;
+        pendingDeadline = Time.unscaledTime + batasWaktuMenunggu;
     }
 
     // Opsional: panel yang ditutup otomatis terdeteksi, jadi pemanggilan ini tidak wajib.
@@ -341,7 +527,7 @@ public class UICursor : MonoBehaviour
         if (!InPanel(button))
         {
             Debug.LogWarning("[UICursor] " + button.name + " bukan bagian dari panel aktif (" +
-                             currentPanel.name + "), pilihan diabaikan.", button);
+                             (currentPanel != null ? currentPanel.name : "-") + "), pilihan diabaikan.", button);
             return;
         }
 

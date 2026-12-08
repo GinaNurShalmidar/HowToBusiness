@@ -4,14 +4,16 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Events;
 
-// Mulai jam raidHour (default 18:00) preman muncul dan lari ke depan lapak.
+// Preman menyerang di beberapa jam (default 12:00 dan 18:00) dan lari ke depan lapak.
 // Tiap preman menyerang selama attackDuration detik setelah tiba, lalu hilang.
+// Kalau preman berhasil menyerang sampai waktunya habis (tidak diusir), uang player dirampok.
 // Player bisa mengusirnya dengan F (lihat PlayerController).
 // Selama ada preman yang sedang menyerang, kamera bergetar di detik genap.
 public class PremanManager : MonoBehaviour
 {
     [Header("Waktu")]
-    public float raidHour = 18f;
+    [Tooltip("Jam-jam preman menyerang. Tambah elemen kalau mau lebih dari dua kali sehari.")]
+    public float[] raidHours = { 12f, 18f };
 
     [Header("Preman")]
     public AIPreman thugPrefab;
@@ -25,6 +27,13 @@ public class PremanManager : MonoBehaviour
     public Transform[] attackPoints;       // titik di depan lapak (di atas NavMesh)
     public float attackSpread = 0.8f;      // sebaran posisi supaya tidak menumpuk
 
+    [Header("Kehilangan Uang")]
+    [Tooltip("Uang yang dirampok tiap preman yang BERHASIL menyerang (tidak diusir).")]
+    public int moneyLossPerThug = 20;
+    [Tooltip("Hidup = yang dirampok persentase dari uang player, bukan angka tetap.")]
+    public bool useMoneyPercent = false;
+    [Range(0f, 1f)] public float moneyLossPercent = 0.1f;
+
     [Header("Kamera")]
     public TopDownCamera cam;
     public float shakeIntensity = 0.25f;
@@ -33,11 +42,12 @@ public class PremanManager : MonoBehaviour
     public UnityEvent onRaidStart;
     public UnityEvent onStallUnderAttack;      // saat preman pertama tiba
     public UnityEvent onThugRepelled;          // preman diusir player (F)
-    public UnityEvent onStallAttackSucceeded;  // waktu serangan habis (bisa dipakai untuk kerusakan/denda)
+    public UnityEvent onStallAttackSucceeded;  // waktu serangan habis
+    public UnityEvent<int> onMoneyLost;        // parameter: jumlah uang yang hilang
     public UnityEvent onRaidEnd;
 
     readonly List<AIPreman> thugs = new List<AIPreman>();
-    bool raidToday;
+    bool[] raidDone;
     int attackingCount;
     float attackTime;
 
@@ -49,19 +59,31 @@ public class PremanManager : MonoBehaviour
         var dm = DayManager.instance;
         if (dm == null) return;
 
-        if (!raidToday && dm.CurrentHour >= raidHour)
+        CheckRaidTime(dm);
+        UpdateShake(dm);
+    }
+
+    void CheckRaidTime(DayManager dm)
+    {
+        if (raidDone == null || raidDone.Length != raidHours.Length)
+            raidDone = new bool[raidHours.Length];
+
+        bool trigger = false;
+        for (int i = 0; i < raidHours.Length; i++)
         {
-            raidToday = true;
-            StartCoroutine(RaidRoutine());
+            if (!raidDone[i] && dm.CurrentHour >= raidHours[i])
+            {
+                raidDone[i] = true;
+                trigger = true;
+            }
         }
 
-        UpdateShake(dm);
+        // Kalau waktu melompati dua jam sekaligus, hanya satu serangan yang jalan
+        if (trigger) StartCoroutine(RaidRoutine());
     }
 
     IEnumerator RaidRoutine()
     {
-        attackingCount = 0;
-        attackTime = 0f;
         onRaidStart?.Invoke();
 
         for (int i = 0; i < thugCount; i++)
@@ -75,7 +97,7 @@ public class PremanManager : MonoBehaviour
     {
         if (thugPrefab == null || spawnPoints.Length == 0 || attackPoints.Length == 0)
         {
-            Debug.LogWarning("[ThugRaidManager] Prefab / Spawn Points / Attack Points belum diisi.", this);
+            Debug.LogWarning("[PremanManager] Prefab / Spawn Points / Attack Points belum diisi.", this);
             return;
         }
 
@@ -109,11 +131,34 @@ public class PremanManager : MonoBehaviour
 
     void OnThugFinished(AIPreman thug, bool repelled)
     {
+        // Preman yang sudah dibuang oleh EndRaid (ganti hari) diabaikan,
+        // supaya uang tidak terpotong gara-gara objeknya dihancurkan.
+        if (!thugs.Contains(thug)) return;
+
         if (thug.HasArrived) attackingCount = Mathf.Max(0, attackingCount - 1);
         thugs.Remove(thug);
 
-        if (repelled) onThugRepelled?.Invoke();
-        else onStallAttackSucceeded?.Invoke();
+        if (repelled)
+        {
+            onThugRepelled?.Invoke();
+        }
+        else
+        {
+            StealMoney();
+            onStallAttackSucceeded?.Invoke();
+        }
+    }
+
+    void StealMoney()
+    {
+        if (MoneyManager.Instance == null) return;
+
+        int amount = useMoneyPercent
+            ? Mathf.RoundToInt(MoneyManager.Instance.currentMoney * moneyLossPercent)
+            : moneyLossPerThug;
+
+        int lost = MoneyManager.Instance.LoseMoney(amount);
+        if (lost > 0) onMoneyLost?.Invoke(lost);
     }
 
     void UpdateShake(DayManager dm)
@@ -135,15 +180,18 @@ public class PremanManager : MonoBehaviour
     void HandleDayChanged(int day)
     {
         EndRaid();
-        raidToday = false;
+        raidDone = new bool[raidHours.Length];
     }
 
     void EndRaid()
     {
         StopAllCoroutines();
-        foreach (var t in thugs)
-            if (t != null) Destroy(t.gameObject);
+
+        // Kosongkan daftar DULU, baru hancurkan, supaya callback OnThugFinished diabaikan
+        var toDestroy = new List<AIPreman>(thugs);
         thugs.Clear();
+        foreach (var t in toDestroy)
+            if (t != null) Destroy(t.gameObject);
 
         attackingCount = 0;
         attackTime = 0f;

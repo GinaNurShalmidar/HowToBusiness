@@ -49,7 +49,7 @@ public class DayManager : MonoBehaviour
             return;
         }
         UpdateUI();
-        
+
     }
 
     public void NextDay()
@@ -58,11 +58,28 @@ public class DayManager : MonoBehaviour
         CurrentHour = startHour;
         Debug.Log($"[DayManager] Hari ke-{currentDay} dimulai");
 
-        OnDayChanged?.Invoke(currentDay );
+        OnDayChanged?.Invoke(currentDay);
         UpdateUI();
 
         TampilkanUIGantiHari();
     }
+
+    public void Tidur(float jamBangun = 6f)
+    {
+        currentDay++;
+        CurrentHour = jamBangun;
+
+        // Kalau panel ganti hari sedang terbuka, tutup dan lepas pause-nya
+        if (panelGantiHari != null && panelGantiHari.activeSelf)
+            panelGantiHari.SetActive(false);
+        isPaused = false;
+
+        Debug.Log($"[DayManager] Tidur -> Hari {currentDay}, jam {jamBangun:00}:00");
+
+        OnDayChanged?.Invoke(currentDay);
+        UpdateUI();
+    }
+
 
     private void TampilkanUIGantiHari()
     {
