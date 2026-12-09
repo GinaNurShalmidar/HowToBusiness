@@ -10,6 +10,7 @@ public class AIPreman : MonoBehaviour
 {
     public static readonly List<AIPreman> Active = new List<AIPreman>();
 
+
     public float runSpeed = 6f;
     public float stopDistance = 0.3f;
     public float turnSpeed = 8f;
@@ -23,7 +24,9 @@ public class AIPreman : MonoBehaviour
     bool arrived, finished, hasDestination, warned;
     float startTime, attackTimer;
 
+    
     static readonly int RunHash = Animator.StringToHash("IsRunning");
+    static readonly int AttackHash = Animator.StringToHash("IsAttacking");
 
     public bool HasArrived => arrived;
     public float AttackTimeLeft => Mathf.Max(0f, attackDuration - attackTimer);
@@ -76,7 +79,11 @@ public class AIPreman : MonoBehaviour
         if (finished) return;
 
         bool running = !arrived && agent.isOnNavMesh && agent.velocity.sqrMagnitude > 0.1f;
-        if (animator) animator.SetBool(RunHash, running);
+        if (animator)
+        {
+            animator.SetBool(RunHash, running);
+            animator.SetBool(AttackHash, arrived);
+        }
 
         if (arrived)
         {
@@ -84,7 +91,6 @@ public class AIPreman : MonoBehaviour
             TickAttack();
             return;
         }
-
         if (!hasDestination || !agent.isOnNavMesh || agent.pathPending) return;
 
         if (agent.pathStatus == NavMeshPathStatus.PathInvalid ||

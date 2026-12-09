@@ -26,9 +26,12 @@ public class PlayerController : MonoBehaviour
     InputAction moveAction, runAction, interactAction;
     Interactable currentTarget;
     float verticalVelocity;
+    public float waveDuration = 2f;   // lama player terkunci saat wave
+    float talkTimer;
 
     static readonly int SpeedHash = Animator.StringToHash("Speed");
-    static readonly int TalkHash = Animator.StringToHash("IsTalking");
+
+    
 
     void Awake()
     {
@@ -84,6 +87,10 @@ public class PlayerController : MonoBehaviour
         {
             if (currentTarget != null)
                 FaceDirection(currentTarget.transform.position - transform.position);
+
+            talkTimer -= Time.deltaTime;
+            if (talkTimer <= 0f) EndTalk();
+
         }
         else
         {
@@ -117,7 +124,7 @@ public class PlayerController : MonoBehaviour
         {
             float animSpeed = moveDir.magnitude * (running ? 1f : 0.5f);
             animator.SetFloat(SpeedHash, animSpeed, animDamp, Time.deltaTime);
-            animator.SetBool(TalkHash, IsTalking);
+            
         }
     }
 
@@ -151,11 +158,13 @@ public class PlayerController : MonoBehaviour
             float d = (it.transform.position - transform.position).sqrMagnitude;
             if (d < best) { best = d; closest = it; }
         }
+        Debug.Log($"F ditekan. Collider ditemukan: {hits.Length}, closest: {(closest ? closest.name : "null")}, layer mask: {interactLayer.value}");
 
         if (closest != null)
         {
             currentTarget = closest;
             IsTalking = true;
+            talkTimer = waveDuration;
             currentTarget.BeginInteract(transform);
         }
     }
