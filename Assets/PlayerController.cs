@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using static Interactable;
 
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
@@ -19,12 +20,13 @@ public class PlayerController : MonoBehaviour
     public float interactRadius = 2f;
     public float repelRadius = 3.5f;    // jarak untuk mengusir preman dengan F
     public LayerMask interactLayer;     // layer khusus NPC / objek
-
+    public bool useTimerLock = true;   // matikan kalau pakai dialog
     public bool IsTalking { get; private set; }
 
     CharacterController cc;
     InputAction moveAction, runAction, interactAction;
-    Interactable currentTarget;
+    IInteractable currentTarget;
+    Transform currentTargetTransform;
     float verticalVelocity;
     public float waveDuration = 2f;   // lama player terkunci saat wave
     float talkTimer;
@@ -83,10 +85,16 @@ public class PlayerController : MonoBehaviour
         Vector3 moveDir = Vector3.zero;
         bool running = false;
 
+        if (useTimerLock)
+        {
+            talkTimer -= Time.deltaTime;
+            if (talkTimer <= 0f) EndTalk();
+        }
+
         if (IsTalking)
         {
-            if (currentTarget != null)
-                FaceDirection(currentTarget.transform.position - transform.position);
+            if (currentTargetTransform != null)
+                FaceDirection(currentTargetTransform.position - transform.position);
 
             talkTimer -= Time.deltaTime;
             if (talkTimer <= 0f) EndTalk();
@@ -148,28 +156,30 @@ public class PlayerController : MonoBehaviour
         if (AIPreman.TryRepelNearest(transform.position, repelRadius)) return;
 
         Collider[] hits = Physics.OverlapSphere(transform.position, interactRadius, interactLayer);
-        Interactable closest = null;
+        IInteractable closest = null;
+        Transform closestT = null;
         float best = float.MaxValue;
 
         foreach (var h in hits)
         {
-            var it = h.GetComponentInParent<Interactable>();
+            var it = h.GetComponentInParent<IInteractable>();
             if (it == null) continue;
-            float d = (it.transform.position - transform.position).sqrMagnitude;
-            if (d < best) { best = d; closest = it; }
+            var t = ((MonoBehaviour)it).transform;
+            float d = (t.position - transform.position).sqrMagnitude;
+            if (d < best) { best = d; closest = it; closestT = t; }
         }
-        Debug.Log($"F ditekan. Collider ditemukan: {hits.Length}, closest: {(closest ? closest.name : "null")}, layer mask: {interactLayer.value}");
 
         if (closest != null)
         {
             currentTarget = closest;
+            currentTargetTransform = closestT;
             IsTalking = true;
             talkTimer = waveDuration;
             currentTarget.BeginInteract(transform);
         }
     }
 
-    void EndTalk()
+    public void EndTalk()
     {
         IsTalking = false;
         if (currentTarget != null) currentTarget.EndInteract();

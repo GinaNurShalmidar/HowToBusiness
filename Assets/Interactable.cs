@@ -1,10 +1,18 @@
 using UnityEngine;
 using UnityEngine.Events;
+using static Interactable;
 
 // Pasang di NPC / objek yang bisa diajak berinteraksi.
 // Saat interaksi, NPC dan player sama-sama wave.
-public class Interactable : MonoBehaviour
+public class Interactable : MonoBehaviour, IInteractable
 {
+
+    public interface IInteractable
+    {
+        void BeginInteract(Transform player);
+        void EndInteract();
+    }
+
     public Animator npcAnimator;               // kosong = otomatis cari di child
     public string waveTriggerName = "Wave";    // nama parameter Trigger di Animator
     public bool facePlayer = true;

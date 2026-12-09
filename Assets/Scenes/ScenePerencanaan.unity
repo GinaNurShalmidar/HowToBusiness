@@ -5121,6 +5121,7 @@ GameObject:
   - component: {fileID: 982896199}
   - component: {fileID: 982896198}
   - component: {fileID: 982896197}
+  - component: {fileID: 982896201}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -5211,6 +5212,18 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!225 &982896201
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 982896196}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &1019571966
 GameObject:
   m_ObjectHideFlags: 0
@@ -8013,7 +8026,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   kanvas1: {fileID: 1946656918}
   kanvas2: {fileID: 982896199}
-  uiCursor: {fileID: 1935132221}
 --- !u!4 &1618832628
 Transform:
   m_ObjectHideFlags: 0
@@ -8563,7 +8575,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 76c392e42b5098c458856cdf6ecaaaa1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_FirstSelected: {fileID: 0}
+  m_FirstSelected: {fileID: 1627851850}
   m_sendNavigationEvents: 1
   m_DragThreshold: 10
 --- !u!4 &1774406382
@@ -9593,10 +9605,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   cursor: {fileID: 1935132220}
   cursorImage: {fileID: 1935132222}
+  cursorGroup: {fileID: 982896201}
   padding: {x: 10, y: 10}
   moveSpeed: 25
   warnaKursor: {r: 1, g: 0.8, b: 0, a: 1}
   alphaNolDianggapTertutup: 1
+  batasWaktuMenunggu: 2
+  abaikanNavigationNone: 1
+  debugLog: 0
 --- !u!114 &1935132222
 MonoBehaviour:
   m_ObjectHideFlags: 0

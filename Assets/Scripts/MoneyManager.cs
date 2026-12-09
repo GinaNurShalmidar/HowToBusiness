@@ -63,6 +63,7 @@ public class MoneyManager : MonoBehaviour
         Debug.Log($"[MoneyManager] +${amount} didapatkan! Total uang: ${currentMoney}");
         UpdateMoneyUI();
         PutarSfx(sfxDapatUang);
+        GoalManager.Instance?.TambahProgress("UangHarian", amount);
     }
 
     // Dipotong paksa (mis. dirampok preman). Tidak pernah membuat uang negatif.

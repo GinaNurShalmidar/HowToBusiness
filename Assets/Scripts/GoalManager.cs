@@ -18,6 +18,9 @@ public class Goal
     public int progressAwal = 0;
     public int target = 4;
 
+    public bool dihitungUntukEmail = true;
+    public bool resetTiapHari = false;
+
     [Header("Teks syarat (bisa diisi lebih dari 1 tempat)")]
     [Tooltip("Semua objek di sini akan disembunyikan otomatis saat goal selesai.")]
     public List<GameObject> textSyarat = new List<GameObject>();
@@ -48,15 +51,19 @@ public class GoalManager : MonoBehaviour
     public GameObject panelBelumBisa;
     public float durasiPanelBelumBisa = 2.5f;
 
-    
+
     public bool EmailTerbuka
     {
         get
         {
-            if (goals.Count == 0) return false;
+            bool adaGoal = false;
             foreach (Goal g in goals)
+            {
+                if (!g.dihitungUntukEmail) continue;
+                adaGoal = true;
                 if (!g.Selesai) return false;
-            return true;
+            }
+            return adaGoal;
         }
     }
 
@@ -159,5 +166,18 @@ public class GoalManager : MonoBehaviour
         panelBelumBisa.SetActive(true);
         yield return new WaitForSeconds(delay);
         panelBelumBisa.SetActive(false);
+    }
+
+    private void OnEnable() { DayManager.OnDayChanged += HandleDayChanged; }
+    private void OnDisable() { DayManager.OnDayChanged -= HandleDayChanged; }
+
+    private void HandleDayChanged(int day)
+    {
+        foreach (Goal g in goals)
+        {
+            if (!g.resetTiapHari) continue;
+            g.progress = g.progressAwal;
+            RefreshUI(g);
+        }
     }
 }
